@@ -1,0 +1,14 @@
+{
+  "name": "openocr-viewer",
+  "private": true,
+  "scripts": {
+    "build": "esbuild app.tsx --bundle --minify --outfile=app.js"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.0"
+  }
+}

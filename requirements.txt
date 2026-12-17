@@ -1,0 +1,8 @@
+numpy==2.2.6
+opencv-python-headless==5.0.0.93
+pillow==12.3.0
+pypdfium2==5.15.2
+safetensors==0.8.0
+transformers==5.22.2
+fastapi>=0.120,<1
+uvicorn>=0.35,<1

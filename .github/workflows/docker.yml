@@ -1,0 +1,43 @@
+name: Build and test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build
+      - run: |
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 2 http://127.0.0.1:8501/device
+          python3 -m venv .venv
+          .venv/bin/pip install pillow==12.3.0
+          .venv/bin/python smoke.py
+      - if: always()
+        run: docker compose logs && docker compose down -v
+  publish:
+    needs: smoke
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        build: [cpu, cu126]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish versioned Linux amd64 image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD: ${{ matrix.build }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME-$BUILD"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --build-arg TORCH_BUILD="$BUILD" -t "$image" .
+          docker push "$image"

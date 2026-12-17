@@ -1,0 +1,9 @@
+*
+!package*.json
+!app.tsx
+!requirements.txt
+!server.py
+!engine.py
+!index.html
+!viewer.template.html
+!sha256.json

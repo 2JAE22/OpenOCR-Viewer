@@ -1,0 +1,7 @@
+services:
+  viewer:
+    image: openocr-viewer:cu126
+    build:
+      args:
+        TORCH_BUILD: cu126
+    gpus: all

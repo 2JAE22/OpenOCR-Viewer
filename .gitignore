@@ -1,0 +1,14 @@
+.env*
+.*venv*
+.work/
+.models/
+node_modules/
+app.js
+results/
+__pycache__/
+*.pdf
+*.zip
+*.png
+*.jpg
+*.log
+.DS_Store

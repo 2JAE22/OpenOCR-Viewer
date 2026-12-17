@@ -1,0 +1,11 @@
+services:
+  viewer:
+    image: openocr-viewer:cpu
+    build: .
+    ports:
+      - "127.0.0.1:${PORT:-8501}:8501"
+    volumes:
+      - models:/models
+    init: true
+volumes:
+  models:

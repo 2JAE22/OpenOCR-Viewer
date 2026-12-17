@@ -1,0 +1,142 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenOCRv2 · 문서 대조</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9eef2;color:#182c40;font:14px system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+header,nav,.bar,.group,.pair,footer{display:flex;align-items:center}
+header,nav{justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 20px}
+header{background:#142c40;color:white}strong{font-size:17px;letter-spacing:-.5px}
+#file{color:#c1d7e5;border-left:1px solid #506576;padding-left:16px}
+.group{gap:9px}nav,.bar,footer{background:white;border-bottom:1px solid #d9e2e8}
+button,input{font:inherit;color:inherit;border:1px solid #ced9e1;background:white;border-radius:6px;padding:5px 10px;height:32px}
+button{cursor:pointer;font-weight:600}button:hover{background:#e5f7f5}button:disabled{opacity:.4;cursor:default}
+input{width:63px;text-align:center}header button{background:#28465c;border-color:#527088;color:white;min-width:60px}
+header button:hover,header button.on{background:#71e1cb;color:#112d40;border-color:#71e1cb}
+#zoom{min-width:52px;text-align:center}#low{color:#b42332;font-size:13px}#low.on{background:#ffe5e6}
+.pair{align-items:stretch;gap:12px;padding:12px 14px 10px;min-height:0;flex:1}
+article{width:50%;min-width:0;display:flex;flex-direction:column;border-radius:9px;overflow:hidden;border:1px solid #d3dfe6}
+.bar{padding:9px 14px;justify-content:space-between;font-weight:650;gap:5px}.muted{font-size:12px;color:#536a80;font-weight:400}
+.pane{overflow:auto;flex:1;position:relative;background:#dbe3e9;scrollbar-gutter:stable;overscroll-behavior:contain}
+svg{display:block;background:white;user-select:text}svg text{font-family:"Liberation Serif",serif;fill:#152435;white-space:pre}
+svg g{cursor:pointer}rect{fill:transparent}g.low text{fill:#c22234}g.low rect{fill:#ef444412;stroke:#d43142;stroke-width:1.5}
+g.active rect{fill:#16c8ac35;stroke:#00947f;stroke-width:2.6}
+footer{padding:10px 18px;gap:16px;border-top:1px solid #d2dee5;min-height:88px}
+#detail{flex:1;max-height:16vh;overflow:auto;font-size:17px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+#score{font-variant-numeric:tabular-nums;font-size:13px}#score.warn{color:#ba1d32}
+#step{font-size:13px}#step input{width:66px}
+@media(max-width:850px){header,nav,footer{padding:7px;gap:6px}.pair{gap:4px;padding:4px}.bar{padding:6px}.muted{display:none}button{padding:4px 7px}footer{flex-wrap:wrap}#detail{flex-basis:100%;font-size:14px}.group{gap:4px}}
+</style>
+<header><div class="group"><strong>OpenOCRv2</strong><span id="file"></span></div><div class="group">인식 모델 <button id="ar">AR</button><button id="ctc">CTC</button></div></header>
+<nav>
+<div class="group"><button id="back" title="이전 페이지 (←)">‹</button><input id="num" type="number" min="1" aria-label="페이지"><span id="total"></span><button id="next" title="다음 페이지 (→)">›</button></div>
+<div class="group"><button id="minus" aria-label="축소">−</button><span id="zoom"></span><button id="plus" aria-label="확대">＋</button><button id="fit">너비 맞춤</button></div>
+<div class="group"><button id="low" title="점수 0.9 미만 영역을 차례로 선택">낮은 점수</button><button id="copy">페이지 복사</button></div>
+</nav>
+<main class="pair">
+<article><div class="bar">원본 <span class="muted">영역을 클릭하면 선택이 고정됩니다</span></div><div class="pane" id="left"><svg id="source"></svg></div></article>
+<article><div class="bar"><span id="label"></span><span class="muted">빨간색은 인식 점수 0.9 미만</span></div><div class="pane" id="right"><svg id="output"></svg></div></article>
+</main>
+<footer><div id="step" class="group"><button id="prevR" aria-label="이전 영역">‹</button><input id="idx" min="1" type="number" aria-label="영역 번호"><span id="count"></span><button id="nextR" aria-label="다음 영역">›</button></div><span id="score"></span><div id="detail"></div><button id="unlock">선택 해제</button></footer>
+<!--IMAGES-->
+<script>
+const [file,pages]=/*DATA*/;
+const $=id=>document.getElementById(id), L=$('left'), R=$('right');
+const clamp=(n,min,max)=>Math.max(min,Math.min(max,Math.round(n)||min));
+const el=(parent,name,attrs)=>{
+ let node=document.createElementNS("http://www.w3.org/2000/svg",name);
+ for(let k in attrs)node.setAttribute(k,attrs[k]);
+ parent.append(node);return node;
+};
+let [m,p]=location.hash.slice(1).split('/'), mode=m==='ar'?'ar':'ctc', page=clamp(+p,1,pages.length);
+let zoom=100,rows,boxes,groups,selected=-1,locked=false,w,h;
+$('file').textContent=file;$('total').textContent='/ '+pages.length+'쪽';$('num').max=pages.length;
+function select(i,pin=false,scroll=false){
+ if(i<0||i>=rows.length)return;
+ groups.forEach(gs=>{gs[selected]?.classList.remove('active');gs[i].classList.add('active')});
+ locked=pin;selected=i;
+ const [id,text,score]=rows[i];
+ $('detail').textContent=text||'인식된 텍스트 없음';$('idx').value=i+1;
+ $('score').textContent='점수 '+score.toFixed(3);$('score').className=score<.9?'warn':'';
+ $('prevR').disabled=i===0;$('nextR').disabled=i===rows.length-1;$('unlock').disabled=!pin;
+ if(scroll){
+  const {cx,cy}=boxes[i],s=$('source').getBoundingClientRect().width/w;
+  L.scrollTo(cx*s-L.clientWidth/2,cy*s-L.clientHeight/2);
+  sync(L,R);
+ }
+}
+function clearSelection(){
+ locked=false;groups.forEach(gs=>gs[selected]?.classList.remove('active'));selected=-1;
+ $('detail').textContent=rows.length?'원본이나 텍스트 위에 마우스를 올려 보세요. 클릭하면 이곳에서 인식한 내용을 크게 볼 수 있습니다.':'검출된 영역이 없습니다.';
+ $('score').textContent='';$('idx').value='';$('prevR').disabled=true;$('nextR').disabled=!rows.length;$('unlock').disabled=true;
+}
+function sync(a,b){
+ if(a.scrollTop!==b.scrollTop)b.scrollTop=a.scrollTop;
+ if(a.scrollLeft!==b.scrollLeft)b.scrollLeft=a.scrollLeft;
+}
+L.onscroll=()=>sync(L,R);R.onscroll=()=>sync(R,L);
+function resize(z,reset=false){
+ const x=(L.scrollLeft+L.clientWidth/2)/Math.max(L.scrollWidth,1),y=(L.scrollTop+L.clientHeight/2)/Math.max(L.scrollHeight,1);
+ zoom=clamp(z,100,400);$('zoom').textContent=zoom+'%';
+ $('minus').disabled=zoom===100;$('plus').disabled=zoom===400;
+ const width=Math.min(L.clientWidth,R.clientWidth)*zoom/100;
+ for(const svg of [$('source'),$('output')]){
+  svg.setAttribute('width',width);svg.setAttribute('height',width*h/w);
+ }
+ L.scrollTo(reset?0:x*width-L.clientWidth/2,reset?0:y*width*h/w-L.clientHeight/2);sync(L,R);
+}
+function show(n,model){
+ const same=page===n,keep=same&&locked?boxes[selected]:null;
+ page=n;mode=model;const d=pages[page-1];[w,h]=d.size;rows=d[mode];groups=[[],[]];boxes=[];
+ history.replaceState(null,'','#'+mode+'/'+page);
+ $('num').value=page;$('back').disabled=page===1;$('next').disabled=page===pages.length;
+ for(const k of ['ar','ctc'])$(k).classList.toggle('on',mode===k);
+ $('label').textContent=mode.toUpperCase()+' 인식 결과 · '+rows.length+'개 영역';
+ $('count').textContent='/ '+rows.length;$('idx').max=rows.length;
+ const low=rows.filter(r=>r[2]<.9).length;
+ $('low').textContent='낮은 점수 '+low+'개 ›';$('low').disabled=!low;
+ const svgs=[$('source'),$('output')];
+ for(const svg of svgs){svg.replaceChildren();svg.setAttribute('viewBox','0 0 '+w+' '+h)}
+ el(svgs[0],'image',{width:w,height:h,href:'data:image/png;base64,'+$('img'+page).textContent});
+ rows.forEach(([id,text,score,x1,y1,x2,y2,x3,y3,x4,y4],i)=>{
+  let cx=(x1+x2+x3+x4)/4,cy=(y1+y2+y3+y4)/4;
+  let width=Math.max(1,Math.hypot(x2-x1,y2-y1)),height=Math.max(1,Math.hypot(x4-x1,y4-y1)),angle=Math.atan2(y2-y1,x2-x1)*180/Math.PI;
+  boxes.push({cx,cy});
+  if(height>width*1.6 && text.length>3){[width,height]=[height,width];angle-=90}
+  svgs.forEach((svg,j)=>{
+   const g=el(svg,'g',{transform:'translate('+cx+' '+cy+') rotate('+angle+')',class:score<.9?'low':''});
+   groups[j].push(g);
+   el(g,'rect',{x:-width/2,y:-height/2,width,height});
+   if(j)el(g,'text',{x:-width*.49,y:height*.28,'font-size':height*.86,textLength:width*.98,lengthAdjust:'spacingAndGlyphs'}).textContent=text;
+   g.onpointerenter=()=>{if(!locked&&!$('idx').matches(':focus'))select(i)};
+   g.onclick=()=>select(i,true);
+  });
+ });
+ clearSelection();resize(zoom,!same);
+ if(keep&&boxes.length){
+   const distances=boxes.map(b=>Math.hypot(b.cx-keep.cx,b.cy-keep.cy));
+   if(Math.min(...distances)<15)select(distances.indexOf(Math.min(...distances)),true);
+ }
+}
+$('back').onclick=()=>show(page-1,mode);$('next').onclick=()=>show(page+1,mode);
+$('num').onchange=e=>show(clamp(+e.target.value,1,pages.length),mode);
+$('idx').onchange=e=>select(clamp(+e.target.value,1,rows.length)-1,true,true);
+for(const k of ['idx','num'])$(k).onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+for(const k of ['ar','ctc'])$(k).onclick=()=>show(page,k);
+$('prevR').onclick=()=>select(selected-1,true,true);$('nextR').onclick=()=>select(selected+1,true,true);
+$('unlock').onclick=clearSelection;
+$('low').onclick=()=>{for(let j=1;j<=rows.length;j++){let i=(selected+j)%rows.length;if(rows[i][2]<.9){select(i,true,true);break}}};
+$('minus').onclick=()=>resize(zoom-25);$('plus').onclick=()=>resize(zoom+25);$('fit').onclick=()=>resize(100);
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(rows.map(r=>r[1]).join('\n'));$('copy').textContent='복사 완료'}
+ catch{ $('copy').textContent='복사 권한 필요' }
+ setTimeout(()=>$('copy').textContent='페이지 복사',1500);
+};
+document.onkeydown=e=>{
+ if(e.target.tagName==='INPUT'||e.ctrlKey||e.metaKey||e.altKey)return;
+ const k={ArrowLeft:'back',ArrowRight:'next',ArrowUp:'prevR',ArrowDown:'nextR',Escape:'unlock','+':'plus','=':'plus','-':'minus'}[e.key];
+ if(k){e.preventDefault();$(k).click()}
+};
+window.onresize=()=>resize(zoom);
+for(const k of ['ar','ctc']) if(!pages[0][k]) $(k).hidden=true;
+if(!pages[0][mode])mode='ar';
+show(page,mode);
+</script></html>
