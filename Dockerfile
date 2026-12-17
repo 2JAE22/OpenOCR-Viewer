@@ -14,7 +14,7 @@ RUN pip install --no-cache-dir torch==2.9.1 --index-url https://download.pytorch
 RUN mkdir /models && chown 10001:10001 /models
 ENV MODEL_DIR=/models
 USER 10001:10001
-COPY server.py engine.py index.html viewer.template.html sha256.json ./
+COPY LICENSE NOTICE server.py engine.py index.html viewer.template.html sha256.json ./
 COPY --from=ui /ui/app.js .
 EXPOSE 8501
 CMD ["uvicorn","server:app","--host","0.0.0.0","--port","8501","--no-access-log"]

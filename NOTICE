@@ -1,0 +1,9 @@
+OpenOCR Viewer
+Copyright 2026 2JAE22
+
+This independent application uses OpenOCRv2 by the OpenOCR team.
+Upstream: https://huggingface.co/Yesianrohn/OpenOCRv2
+Revision: e315659c76f611c02b1062e11cc95d4d71aab605
+The upstream model card declares Apache-2.0. Model weights and associated
+model Python files are downloaded at runtime and are not bundled here.
+No endorsement by the upstream authors is implied.

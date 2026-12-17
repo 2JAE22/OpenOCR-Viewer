@@ -52,3 +52,7 @@ In a second terminal with Pillow installed, run `python smoke.py` against an idl
 ## Credits
 
 The upstream [OpenOCRv2 model and code](https://huggingface.co/Yesianrohn/OpenOCRv2/tree/e315659c76f611c02b1062e11cc95d4d71aab605) are marked Apache-2.0 by their publisher and are downloaded separately. This project is independent of the model authors. Third-party packages retain their own licenses.
+
+## License
+
+The original viewer code is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution. The license applies to the viewer code independently of the upstream model and third-party dependencies.
